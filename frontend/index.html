@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>BTC/USDT Spot Paper Bot</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.5.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0b0f14; --panel: #121821; --panel-2: #161e2a; --border: #223047;
+    --text: #e6edf3; --muted: #8b98a9; --up: #34d399; --down: #f87171;
+    --neutral: #f5cb5c; --accent: #4f9dff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg); color: var(--text); font-size: 14px;
+  }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 20px; border-bottom: 1px solid var(--border); background: var(--panel);
+    position: sticky; top: 0; z-index: 10; flex-wrap: wrap; gap: 10px;
+  }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  header .sub { color: var(--muted); font-size: 12px; }
+  .price { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .badge { padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: .02em; }
+  .badge.UP, .badge.ok, .badge.true { background: rgba(52,211,153,.15); color: var(--up); }
+  .badge.DOWN, .badge.false { background: rgba(248,113,113,.15); color: var(--down); }
+  .badge.NEUTRAL { background: rgba(245,203,92,.15); color: var(--neutral); }
+  .badge.conn-live { background: rgba(52,211,153,.15); color: var(--up); }
+  .badge.conn-down { background: rgba(248,113,113,.15); color: var(--down); }
+  main { padding: 16px 20px 60px; max-width: 1400px; margin: 0 auto; }
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(12, 1fr); }
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px 16px; min-width: 0;
+  }
+  .card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; }
+  .col-3 { grid-column: span 3; } .col-4 { grid-column: span 4; } .col-6 { grid-column: span 6; }
+  .col-8 { grid-column: span 8; } .col-12 { grid-column: span 12; }
+  @media (max-width: 900px) { .col-3, .col-4, .col-6, .col-8 { grid-column: span 12; } }
+  .stat-row { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px dashed var(--border); font-variant-numeric: tabular-nums; }
+  .stat-row:last-child { border-bottom: none; }
+  .stat-row .label { color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; }
+  tbody tr:hover { background: var(--panel-2); }
+  .table-wrap { overflow-x: auto; max-height: 320px; overflow-y: auto; }
+  .reasons ul { margin: 4px 0 0; padding-left: 18px; color: var(--muted); font-size: 12.5px; }
+  .reasons li { margin-bottom: 4px; }
+  .pnl-pos { color: var(--up); } .pnl-neg { color: var(--down); }
+  canvas { max-height: 220px; }
+  .footer-note {
+    color: var(--muted); font-size: 11.5px; text-align: center; padding: 24px 10px 0;
+    border-top: 1px solid var(--border); margin-top: 20px;
+  }
+  .empty { color: var(--muted); font-style: italic; padding: 8px 0; }
+
+  .mode-banner {
+    display: none; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 8px 20px; font-size: 12.5px; font-weight: 600; letter-spacing: .02em;
+  }
+  .mode-banner.paper { display: flex; background: rgba(79,157,255,.12); color: var(--accent); }
+  .mode-banner.live { display: flex; background: rgba(248,113,113,.16); color: var(--down); }
+  .mode-banner .kill-btn {
+    background: var(--down); color: #1a0a0a; border: none; border-radius: 6px;
+    padding: 5px 12px; font-size: 11.5px; font-weight: 700; cursor: pointer;
+  }
+  .mode-banner .kill-btn.armed { background: var(--up); color: #04140d; }
+  .card.live-card { border-color: rgba(248,113,113,.4); }
+</style>
+</head>
+<body>
+
+<div class="mode-banner paper" id="mode-banner-paper">
+  📝 PAPER TRADING — simulated balance only, no real orders are placed.
+</div>
+<div class="mode-banner live" id="mode-banner-live">
+  <span>🔴 LIVE TRADING ARMED — real Binance orders, real money (capped at <span id="live-cap">—</span> USDT). </span>
+  <button class="kill-btn" id="kill-switch-btn">engage kill switch</button>
+</div>
+
+<header>
+  <div>
+    <h1 id="symbol-title">BTC/USDT — Spot Paper Trading Bot</h1>
+    <div class="sub">Simulated ledger · real market data · not financial advice</div>
+  </div>
+  <div style="display:flex; align-items:center; gap:16px;">
+    <div style="text-align:right;">
+      <div class="price" id="price">—</div>
+      <div class="sub" id="price-ts">waiting for data…</div>
+    </div>
+    <span class="badge conn-down" id="conn-badge">connecting…</span>
+  </div>
+</header>
+
+<main>
+  <div class="grid">
+
+    <div class="card col-3">
+      <h2>Equity</h2>
+      <div class="stat-row"><span class="label">Equity (USDT)</span><span id="equity">—</span></div>
+      <div class="stat-row"><span class="label">Cash (USDT)</span><span id="cash">—</span></div>
+      <div class="stat-row"><span class="label">Base asset qty</span><span id="base-qty">—</span></div>
+      <div class="stat-row"><span class="label">Trades today</span><span id="trades-today">—</span></div>
+    </div>
+
+    <div class="card col-3">
+      <h2>Current Signal</h2>
+      <div class="stat-row"><span class="label">Bias</span><span id="final-bias" class="badge NEUTRAL">—</span></div>
+      <div class="stat-row"><span class="label">Confidence</span><span id="final-conf">—</span></div>
+      <div class="stat-row"><span class="label">Technical</span><span id="tech-bias">—</span></div>
+      <div class="stat-row"><span class="label">Gemini</span><span id="gemini-bias">—</span></div>
+      <div class="stat-row"><span class="label">Source</span><span id="signal-source">—</span></div>
+    </div>
+
+    <div class="card col-3">
+      <h2>Accuracy (resolved predictions)</h2>
+      <div class="stat-row"><span class="label">Overall</span><span id="acc-overall">—</span></div>
+      <div id="acc-by-horizon"><div class="empty">No resolved predictions yet</div></div>
+    </div>
+
+    <div class="card col-3">
+      <h2>Bot Config</h2>
+      <div class="stat-row"><span class="label">Decision cadence</span><span id="cfg-cadence">—</span></div>
+      <div class="stat-row"><span class="label">Min confidence</span><span id="cfg-minconf">—</span></div>
+      <div class="stat-row"><span class="label">Max risk/trade</span><span id="cfg-risk">—</span></div>
+      <div class="stat-row"><span class="label">Gemini / News</span><span id="cfg-features">—</span></div>
+    </div>
+
+    <div class="card col-8">
+      <h2>Equity Curve</h2>
+      <canvas id="equity-chart"></canvas>
+    </div>
+
+    <div class="card col-4">
+      <h2>Open Positions (Paper)</h2>
+      <div id="positions-body"><div class="empty">No open positions</div></div>
+    </div>
+
+    <div class="card col-12 live-card" id="live-card" style="display:none;">
+      <h2>Live Trading (Real Money)</h2>
+      <div class="grid" style="grid-template-columns: repeat(4, 1fr); gap: 14px;">
+        <div>
+          <div class="stat-row"><span class="label">Live equity</span><span id="live-equity">—</span></div>
+          <div class="stat-row"><span class="label">Live cash (USDT)</span><span id="live-cash">—</span></div>
+          <div class="stat-row"><span class="label">Base asset qty</span><span id="live-base-qty">—</span></div>
+          <div class="stat-row"><span class="label">Trades today</span><span id="live-trades-today">—</span></div>
+          <div class="stat-row"><span class="label">Kill switch</span><span id="live-kill-status">—</span></div>
+        </div>
+        <div style="grid-column: span 3;">
+          <div id="live-positions-body"><div class="empty">No open live positions</div></div>
+        </div>
+      </div>
+      <div class="table-wrap" style="margin-top:10px;">
+        <table>
+          <thead><tr><th>Time</th><th>Side</th><th>Qty</th><th>Price</th><th>Value (USDT)</th><th>PnL (USDT)</th><th>Reason</th><th>Order ID</th></tr></thead>
+          <tbody id="live-trades-body"><tr><td colspan="8" class="empty">No live trades yet</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card col-6">
+      <h2>Horizon Predictions (next candle close)</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Ahead</th><th>Bias</th><th>Confidence</th><th>Rationale</th></tr></thead>
+          <tbody id="horizon-body"><tr><td colspan="4" class="empty">Waiting for first decision cycle…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card col-6">
+      <h2>Major Reasons / Key Risks</h2>
+      <div class="reasons">
+        <strong>Reasons</strong>
+        <ul id="reasons-list"><li class="empty">—</li></ul>
+        <strong>Risks</strong>
+        <ul id="risks-list"><li class="empty">—</li></ul>
+      </div>
+    </div>
+
+    <div class="card col-12">
+      <h2>Technical Indicators by Timeframe</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>TF</th><th>Close</th><th>RSI</th><th>EMA9</th><th>EMA21</th><th>MACD hist</th><th>ATR</th><th>Bias</th></tr></thead>
+          <tbody id="tech-body"><tr><td colspan="8" class="empty">Waiting for first decision cycle…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card col-12">
+      <h2>Recent Trades</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Time</th><th>Side</th><th>Qty</th><th>Price</th><th>Value (USDT)</th><th>PnL (USDT)</th><th>Reason</th><th>Conf.</th></tr></thead>
+          <tbody id="trades-body"><tr><td colspan="8" class="empty">No trades yet</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="footer-note">
+    Paper trading only — simulated balance, real market data. Nothing here is financial advice or a real order.
+  </div>
+</main>
+
+<script>
+// ---- Backend connection config -------------------------------------------
+// Defaults to the same host the page is served from, port 8000 (backend).
+// Override by loading this page as index.html?backend=http://myhost:8000
+const params = new URLSearchParams(location.search);
+const backendOverride = params.get('backend');
+const backendHost = backendOverride || `${location.hostname}:8000`;
+const httpBase = backendOverride ? backendOverride.replace(/\/$/, '') : `${location.protocol}//${backendHost}`;
+const wsProto = httpBase.startsWith('https') ? 'wss' : 'ws';
+const wsUrl = httpBase.replace(/^https?/, wsProto) + '/ws';
+
+const $ = (id) => document.getElementById(id);
+const fmt = (n, d = 2) => (n === null || n === undefined || Number.isNaN(n)) ? '—' : Number(n).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
+const fmtQty = (n) => (n === null || n === undefined) ? '—' : Number(n).toFixed(6);
+const timeStr = (iso) => { try { return new Date(iso).toLocaleTimeString(); } catch { return iso; } };
+
+function badge(text, cls) {
+  return `<span class="badge ${cls}">${text}</span>`;
+}
+
+// ---- Equity chart ------------------------------------------------------------
+// Guarded: if the Chart.js CDN ever fails to load (network blip, CDN path
+// change, ad-blocker, etc.), `Chart` is undefined and this must NOT throw --
+// a throw here used to abort the entire script before it ever reached the
+// fetch/WebSocket code below, which made the whole dashboard look dead even
+// though the backend connection itself was fine. Everything below degrades
+// to a no-op instead of crashing the page.
+let equityChart = null;
+try {
+  if (typeof Chart === 'undefined') throw new Error('Chart.js failed to load from CDN');
+  const ctx = document.getElementById('equity-chart').getContext('2d');
+  equityChart = new Chart(ctx, {
+    type: 'line',
+    data: { labels: [], datasets: [{ label: 'Equity (USDT)', data: [], borderColor: '#4f9dff', backgroundColor: 'rgba(79,157,255,.08)', fill: true, tension: .25, pointRadius: 0 }] },
+    options: {
+      responsive: true, animation: false,
+      scales: {
+        x: { ticks: { color: '#8b98a9', maxTicksLimit: 8 }, grid: { color: '#223047' } },
+        y: { ticks: { color: '#8b98a9' }, grid: { color: '#223047' } },
+      },
+      plugins: { legend: { labels: { color: '#e6edf3' } } },
+    },
+  });
+} catch (e) {
+  console.error('Equity chart unavailable, dashboard will still work without it:', e);
+  const canvas = document.getElementById('equity-chart');
+  if (canvas) canvas.replaceWith(Object.assign(document.createElement('div'), { className: 'empty', textContent: 'Equity chart unavailable (Chart.js failed to load) — rest of the dashboard is unaffected.' }));
+}
+
+function setEquityCurve(points) {
+  if (!equityChart) return;
+  equityChart.data.labels = points.map(p => timeStr(p.ts));
+  equityChart.data.datasets[0].data = points.map(p => p.equity_usdt);
+  equityChart.update();
+}
+function pushEquityPoint(ts, equity) {
+  if (!equityChart) return;
+  equityChart.data.labels.push(timeStr(ts));
+  equityChart.data.datasets[0].data.push(equity);
+  if (equityChart.data.labels.length > 300) { equityChart.data.labels.shift(); equityChart.data.datasets[0].data.shift(); }
+  equityChart.update();
+}
+
+// ---- Renderers ---------------------------------------------------------------
+function renderPrice(price, ts) {
+  $('price').textContent = price !== null && price !== undefined ? `$${fmt(price, 2)}` : '—';
+  if (ts) $('price-ts').textContent = `last update ${timeStr(ts)}`;
+}
+
+function renderPortfolio(p) {
+  if (!p) return;
+  $('equity').textContent = `$${fmt(p.equity_usdt)}`;
+  $('cash').textContent = `$${fmt(p.usdt_balance)}`;
+  $('base-qty').textContent = fmtQty(p.base_asset_qty);
+  $('trades-today').textContent = p.trades_today ?? '—';
+
+  const positions = p.open_positions || [];
+  $('positions-body').innerHTML = positions.length ? `
+    <div class="table-wrap"><table>
+      <thead><tr><th>Qty</th><th>Entry</th><th>SL</th><th>TP</th><th>Conf.</th></tr></thead>
+      <tbody>${positions.map(pos => `<tr>
+        <td>${fmtQty(pos.qty)}</td><td>$${fmt(pos.entry_price)}</td>
+        <td>$${fmt(pos.stop_loss)}</td><td>$${fmt(pos.take_profit)}</td>
+        <td>${pos.entry_confidence}%</td></tr>`).join('')}</tbody>
+    </table></div>` : `<div class="empty">No open positions</div>`;
+
+  if (p.live) renderLivePortfolio(p.live);
+}
+
+function renderDecision(d) {
+  if (!d) return;
+  const decision = d.decision || {};
+  $('final-bias').textContent = decision.final_bias || '—';
+  $('final-bias').className = `badge ${decision.final_bias || 'NEUTRAL'}`;
+  $('final-conf').textContent = decision.final_confidence !== undefined ? `${decision.final_confidence}%` : '—';
+  $('tech-bias').innerHTML = decision.technical_bias ? badge(`${decision.technical_bias} (${decision.technical_confidence}%)`, decision.technical_bias) : '—';
+  $('gemini-bias').innerHTML = decision.gemini_bias ? badge(`${decision.gemini_bias} (${decision.gemini_confidence}%)`, decision.gemini_bias) : '—';
+  $('signal-source').textContent = decision.source || '—';
+
+  const horizons = decision.horizon_predictions || [];
+  $('horizon-body').innerHTML = horizons.length ? horizons.map(h => `
+    <tr><td>${h.approx_time_ahead || h.candles_ahead + ' candles'}</td>
+        <td>${badge(h.bias, h.bias)}</td><td>${h.confidence}%</td>
+        <td>${h.rationale || ''}</td></tr>`).join('') : `<tr><td colspan="4" class="empty">No predictions yet</td></tr>`;
+
+  $('reasons-list').innerHTML = (decision.major_reasons || []).map(r => `<li>${r}</li>`).join('') || '<li class="empty">—</li>';
+  $('risks-list').innerHTML = (decision.key_risks || []).map(r => `<li>${r}</li>`).join('') || '<li class="empty">—</li>';
+
+  const tech = d.technical || {};
+  const rows = Object.entries(tech).map(([tf, r]) => `
+    <tr><td>${tf}</td><td>$${fmt(r.close)}</td><td>${fmt(r.rsi, 1)}</td>
+        <td>$${fmt(r.ema_fast)}</td><td>$${fmt(r.ema_slow)}</td>
+        <td>${fmt(r.macd_hist, 4)}</td><td>${fmt(r.atr)}</td>
+        <td>${badge(r.bias, r.bias)}</td></tr>`);
+  $('tech-body').innerHTML = rows.length ? rows.join('') : `<tr><td colspan="8" class="empty">Waiting…</td></tr>`;
+}
+
+function renderTrades(trades) {
+  if (!trades || !trades.length) { $('trades-body').innerHTML = `<tr><td colspan="8" class="empty">No trades yet</td></tr>`; return; }
+  $('trades-body').innerHTML = trades.map(t => `
+    <tr><td>${timeStr(t.executed_at)}</td><td>${badge(t.side, t.side === 'BUY' ? 'UP' : 'DOWN')}</td>
+        <td>${fmtQty(t.qty)}</td><td>$${fmt(t.price)}</td><td>$${fmt(t.usdt_value)}</td>
+        <td class="${t.realized_pnl_usdt >= 0 ? 'pnl-pos' : 'pnl-neg'}">${fmt(t.realized_pnl_usdt, 4)}</td>
+        <td>${t.reason}</td><td>${t.confidence}%</td></tr>`).join('');
+}
+
+function renderAccuracy(stats) {
+  if (!stats) return;
+  const overall = stats.overall || {};
+  $('acc-overall').textContent = overall.accuracy_pct !== null && overall.accuracy_pct !== undefined
+    ? `${overall.accuracy_pct}% (${overall.correct}/${overall.total})` : 'no data yet';
+
+  const byH = stats.by_horizon || {};
+  const entries = Object.entries(byH);
+  $('acc-by-horizon').innerHTML = entries.length ? entries.map(([candles, b]) => `
+    <div class="stat-row"><span class="label">${candles} candles</span>
+      <span>${b.accuracy_pct !== null ? b.accuracy_pct + '%' : '—'} (${b.correct}/${b.total})</span></div>`).join('')
+    : `<div class="empty">No resolved predictions yet</div>`;
+}
+
+function renderConfig(cfg) {
+  if (!cfg) return;
+  $('symbol-title').textContent = `${cfg.symbol} — Spot Trading Bot`;
+  $('cfg-cadence').textContent = `${cfg.decision_timeframe_minutes}m candles`;
+  $('cfg-minconf').textContent = `${cfg.min_confidence_to_trade}%`;
+  $('cfg-risk').textContent = `${cfg.max_risk_per_trade_pct}% / trade`;
+  $('cfg-features').textContent = `${cfg.gemini_enabled ? 'Gemini ON' : 'Gemini OFF'} · ${cfg.news_enabled ? 'News ON' : 'News OFF'}`;
+
+  const liveOn = !!cfg.live_trading_enabled;
+  $('mode-banner-paper').style.display = liveOn ? 'none' : 'flex';
+  $('mode-banner-live').style.display = liveOn ? 'flex' : 'none';
+  $('live-card').style.display = liveOn ? 'block' : 'none';
+  if (liveOn) $('live-cap').textContent = fmt(cfg.max_live_capital_usdt, 2);
+}
+
+function renderLivePortfolio(live) {
+  if (!live) return;
+  $('live-equity').textContent = `$${fmt(live.equity_usdt)}`;
+  $('live-cash').textContent = `$${fmt(live.usdt_balance)}`;
+  $('live-base-qty').textContent = fmtQty(live.base_asset_qty);
+  $('live-trades-today').textContent = live.trades_today ?? '—';
+  $('live-kill-status').innerHTML = live.kill_switch_engaged
+    ? badge('ENGAGED (no new entries)', 'DOWN') : badge('armed / entries allowed', 'UP');
+
+  const btn = $('kill-switch-btn');
+  btn.textContent = live.kill_switch_engaged ? 're-arm entries' : 'engage kill switch';
+  btn.classList.toggle('armed', !!live.kill_switch_engaged);
+  btn.dataset.engaged = live.kill_switch_engaged ? '1' : '0';
+
+  const positions = live.open_positions || [];
+  $('live-positions-body').innerHTML = positions.length ? `
+    <div class="table-wrap"><table>
+      <thead><tr><th>Qty</th><th>Entry</th><th>SL</th><th>TP</th><th>Conf.</th></tr></thead>
+      <tbody>${positions.map(pos => `<tr>
+        <td>${fmtQty(pos.qty)}</td><td>$${fmt(pos.entry_price)}</td>
+        <td>$${fmt(pos.stop_loss)}</td><td>$${fmt(pos.take_profit)}</td>
+        <td>${pos.entry_confidence}%</td></tr>`).join('')}</tbody>
+    </table></div>` : `<div class="empty">No open live positions</div>`;
+}
+
+function renderLiveTrades(trades) {
+  if (!trades || !trades.length) { $('live-trades-body').innerHTML = `<tr><td colspan="8" class="empty">No live trades yet</td></tr>`; return; }
+  $('live-trades-body').innerHTML = trades.map(t => `
+    <tr><td>${timeStr(t.executed_at)}</td><td>${badge(t.side, t.side === 'BUY' ? 'UP' : 'DOWN')}</td>
+        <td>${fmtQty(t.qty)}</td><td>$${fmt(t.price)}</td><td>$${fmt(t.usdt_value)}</td>
+        <td class="${t.realized_pnl_usdt >= 0 ? 'pnl-pos' : 'pnl-neg'}">${fmt(t.realized_pnl_usdt, 4)}</td>
+        <td>${t.reason}</td><td>${t.order_id || '—'}</td></tr>`).join('');
+}
+
+$('kill-switch-btn').addEventListener('click', async () => {
+  const engaged = $('kill-switch-btn').dataset.engaged === '1';
+  try {
+    await fetch(`${httpBase}/api/live/kill-switch`, { method: engaged ? 'DELETE' : 'POST' });
+  } catch (e) { console.error('kill switch request failed', e); }
+});
+
+function applySnapshot(s) {
+  renderPrice(s.last_price, s.ts);
+  if (s.portfolio) renderPortfolio(s.portfolio);
+  if (s.last_decision) renderDecision(s.last_decision);
+  renderTrades(s.recent_trades);
+  renderLiveTrades(s.live_trades);
+  renderAccuracy(s.accuracy);
+  if (s.equity_curve) setEquityCurve(s.equity_curve);
+  if (s.live_trading_enabled) {
+    $('mode-banner-paper').style.display = 'none';
+    $('mode-banner-live').style.display = 'flex';
+    $('live-card').style.display = 'block';
+  }
+}
+
+// ---- Fetch initial full state over REST, then open the websocket for live deltas ---
+async function loadInitialState() {
+  try {
+    const [stateRes, cfgRes] = await Promise.all([fetch(`${httpBase}/api/state`), fetch(`${httpBase}/api/config`)]);
+    const state = await stateRes.json();
+    const cfg = await cfgRes.json();
+    renderConfig(cfg);
+    applySnapshot(state);
+  } catch (e) {
+    console.error('Failed to load initial state', e);
+  }
+}
+
+// ---- WebSocket for real-time, no-delay updates -----------------------------
+function connectWs() {
+  const ws = new WebSocket(wsUrl);
+  ws.onopen = () => { $('conn-badge').textContent = 'live'; $('conn-badge').className = 'badge conn-live'; };
+  ws.onclose = () => {
+    $('conn-badge').textContent = 'reconnecting…'; $('conn-badge').className = 'badge conn-down';
+    setTimeout(connectWs, 2000);
+  };
+  ws.onerror = () => ws.close();
+  ws.onmessage = (evt) => {
+    // Guarded per-message: one bad/unexpected payload must not kill the
+    // socket's onmessage handler for every message after it.
+    try {
+      const msg = JSON.parse(evt.data);
+      switch (msg.type) {
+        case 'snapshot': applySnapshot(msg.data); break;
+        case 'price': renderPrice(msg.data.price, msg.data.ts); break;
+        case 'portfolio': renderPortfolio(msg.data); break;
+        case 'decision': renderDecision(msg.data); renderPrice(msg.data.price, msg.data.ts); break;
+        case 'trade_closed': break; // portfolio event follows right after
+        case 'equity': pushEquityPoint(msg.data.ts, msg.data.equity_usdt); break;
+        case 'accuracy': renderAccuracy(msg.data); break;
+      }
+    } catch (e) {
+      console.error('Failed to handle WS message', e, evt.data);
+    }
+  };
+}
+
+loadInitialState();
+connectWs();
+setInterval(async () => {
+  // Light periodic resync of the trade log / positions in case an event was missed.
+  try {
+    const res = await fetch(`${httpBase}/api/trades?limit=50`);
+    renderTrades(await res.json());
+  } catch { /* ignore */ }
+}, 20000);
+</script>
+</body>
+</html>
