@@ -61,13 +61,32 @@ MIN_CONFIDENCE_TO_TRADE = _int("MIN_CONFIDENCE_TO_TRADE", 55)
 
 # --- Loop / cadence --------------------------------------------------------------
 DECISION_TIMEFRAME_MINUTES = _int("DECISION_TIMEFRAME_MINUTES", 15)
-# Two independent endpoints (crypto + macro) each refresh on this interval, so
-# 7200s (2h) caps combined Alpha Vantage calls at ~24/day (12 each) -- Alpha
-# Vantage's free tier is 25 requests/day total, so this keeps us under quota.
-NEWS_REFRESH_SECONDS = _int("NEWS_REFRESH_SECONDS", 7200)
+# Two independent endpoints (crypto + macro) each refresh on this interval.
+# NOTE: at 4500s (75min) that's 86400/4500 ~= 19.2 refreshes/day PER endpoint,
+# i.e. ~38-39 combined Alpha Vantage calls/day -- above both the ~24/day
+# target discussed earlier and Alpha Vantage's free-tier 25/day cap. Set here
+# per explicit request; use 7200s instead if you want to stay under 25/day.
+NEWS_REFRESH_SECONDS = _int("NEWS_REFRESH_SECONDS", 4500)
 
 # Horizons the model predicts, expressed in number of DECISION_TIMEFRAME candles.
 HORIZONS_CANDLES = [4, 8, 12]
+
+# --- Pattern-ML (4th signal: adaptive, auto-retrained) ----------------------------------
+# A gradient-boosted classifier trained on higher-frequency candles than the
+# 15m/60m/240m indicator timeframes, contributing a 3rd vote (alongside
+# technicals + Groq) into the final decision. Degrades to NEUTRAL/0 confidence
+# if scikit-learn isn't installed or no model has been trained yet -- same
+# "optional layer, rest of the pipeline still runs" pattern as Groq/news.
+PATTERN_ML_ENABLED = os.getenv("PATTERN_ML_ENABLED", "true").strip().lower() != "false"
+PATTERN_ML_CANDLE_INTERVAL_MINUTES = _int("PATTERN_ML_CANDLE_INTERVAL_MINUTES", 5)
+PATTERN_ML_TRAIN_HISTORY_CANDLES = _int("PATTERN_ML_TRAIN_HISTORY_CANDLES", 1000)  # Binance kline REST max
+PATTERN_ML_INFERENCE_CANDLES = _int("PATTERN_ML_INFERENCE_CANDLES", 100)  # just enough for feature windows
+PATTERN_ML_LABEL_HORIZON_CANDLES = _int("PATTERN_ML_LABEL_HORIZON_CANDLES", 12)  # 12 * 5m = 1h ahead
+PATTERN_ML_NEUTRAL_BAND_PCT = _float("PATTERN_ML_NEUTRAL_BAND_PCT", 0.05)
+PATTERN_ML_TEST_FRACTION = _float("PATTERN_ML_TEST_FRACTION", 0.2)
+# Daily ("end of day") retrain time, UTC.
+PATTERN_ML_TRAIN_HOUR_UTC = _int("PATTERN_ML_TRAIN_HOUR_UTC", 0)
+PATTERN_ML_TRAIN_MINUTE_UTC = _int("PATTERN_ML_TRAIN_MINUTE_UTC", 5)
 
 # --- Server ------------------------------------------------------------------------
 BACKEND_PORT = _int("BACKEND_PORT", 8000)
@@ -75,6 +94,10 @@ BACKEND_PORT = _int("BACKEND_PORT", 8000)
 # --- Storage -------------------------------------------------------------------------
 DB_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "paper_trading.db")
 KILL_SWITCH_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "LIVE_KILL_SWITCH")
+
+PATTERN_MODEL_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "models")
+PATTERN_BASE_MODEL_PATH = os.path.join(PATTERN_MODEL_DIR, "pattern_base.joblib")
+PATTERN_CANDIDATE_MODEL_PATH = os.path.join(PATTERN_MODEL_DIR, "pattern_candidate.joblib")
 
 # --- Live trading (REAL MONEY) ----------------------------------------------------------
 # Everything below is OFF by default. Flipping TRADING_MODE alone is not enough --
