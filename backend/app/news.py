@@ -1,7 +1,7 @@
 """
 Alpha Vantage news/sentiment fetch (crypto + macro). Optional: if no API
 key is configured, this module returns an empty result set and the rest of
-the pipeline just runs on technicals + Gemini's own reasoning.
+the pipeline just runs on technicals + Groq's own reasoning.
 """
 import logging
 import time
@@ -16,11 +16,19 @@ log = logging.getLogger("news")
 _cache = {"crypto": {"ts": 0, "articles": []}, "macro": {"ts": 0, "articles": []}}
 NEWS_URL = "https://www.alphavantage.co/query"
 
+# Tracks live online/offline status for the dashboard's API status panel.
+_status = {"online": None, "detail": "not yet checked", "ts": 0}
+
+
+def get_status() -> dict:
+    return dict(_status)
+
 
 async def _fetch(params: dict) -> List[dict]:
     if not config.ALPHA_VANTAGE_API_KEY:
         return []
     params = {**params, "apikey": config.ALPHA_VANTAGE_API_KEY}
+    now = time.time()
     try:
         async with httpx.AsyncClient(timeout=20) as client:
             resp = await client.get(NEWS_URL, params=params)
@@ -28,12 +36,15 @@ async def _fetch(params: dict) -> List[dict]:
             data = resp.json()
     except Exception as exc:  # noqa: BLE001
         log.warning("Alpha Vantage request failed: %s", exc)
+        _status.update(online=False, detail=str(exc), ts=now)
         return []
 
     if "feed" not in data:
         # Rate limited, bad key, or no matching articles -- degrade gracefully.
         log.info("Alpha Vantage response had no 'feed': %s", str(data)[:200])
+        _status.update(online=False, detail=str(data)[:200], ts=now)
         return []
+    _status.update(online=True, detail="ok", ts=now)
     return data["feed"][:10]
 
 

@@ -2,7 +2,7 @@
 Central configuration, loaded from environment variables (.env).
 
 No secret ever has a hardcoded fallback value here on purpose — if a key is
-missing, the relevant feature degrades gracefully (see gemini_engine.py /
+missing, the relevant feature degrades gracefully (see groq_engine.py /
 news.py) rather than the app silently running with someone's leaked key.
 """
 import os
@@ -34,9 +34,15 @@ BINANCE_WS_BASE = "wss://stream.binance.com:9443/ws"
 BINANCE_API_KEY = os.getenv("BINANCE_API_KEY", "").strip()
 BINANCE_API_SECRET = os.getenv("BINANCE_API_SECRET", "").strip()
 
-# --- Gemini ------------------------------------------------------------------
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+# --- Groq --------------------------------------------------------------------
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
+GROQ_MODEL = os.getenv("GROQ_MODEL", "qwen/qwen3.8-27b")
+# Minimum seconds between real Groq API calls. Groq's free tier is far less
+# restrictive than Gemini's (~14,400 requests/day, 30/min as of 2026), so
+# this isn't a hard quota dodge -- it's just a lightweight guard against
+# firing duplicate calls if the decision loop is ever triggered faster than
+# DECISION_TIMEFRAME_MINUTES apart.
+GROQ_MIN_CALL_INTERVAL_SECONDS = _int("GROQ_MIN_CALL_INTERVAL_SECONDS", 60)
 
 # --- Alpha Vantage -------------------------------------------------------------
 ALPHA_VANTAGE_API_KEY = os.getenv("ALPHA_VANTAGE_API_KEY", "").strip()

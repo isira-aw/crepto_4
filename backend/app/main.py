@@ -72,7 +72,7 @@ async def config_endpoint():
         "decision_timeframe_minutes": config.DECISION_TIMEFRAME_MINUTES,
         "horizons_candles": config.HORIZONS_CANDLES,
         "min_confidence_to_trade": config.MIN_CONFIDENCE_TO_TRADE,
-        "gemini_enabled": bool(config.GEMINI_API_KEY),
+        "groq_enabled": bool(config.GROQ_API_KEY),
         "news_enabled": bool(config.ALPHA_VANTAGE_API_KEY),
         "trading_mode": config.TRADING_MODE,
         "live_trading_enabled": config.LIVE_TRADING_ENABLED,

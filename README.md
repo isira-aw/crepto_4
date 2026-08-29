@@ -1,7 +1,7 @@
 # BTC/USDT Spot Trading Bot (Paper + optional Live)
 
 Fully automated trading bot: real Binance market data, a hybrid technical +
-Gemini prediction engine, a real-time web dashboard over WebSocket, and an
+Groq (LLM) prediction engine, a real-time web dashboard over WebSocket, and an
 accuracy tracker. Runs in **paper mode** by default (simulated $50 USDT
 balance, no real orders). An optional, separately-armed **live mode** can
 additionally place small, capped real orders on your real Binance account
@@ -24,7 +24,7 @@ additionally place small, capped real orders on your real Binance account
 ## Architecture
 
 ```
-backend/   FastAPI app: Binance data feed, indicators, Gemini hybrid
+backend/   FastAPI app: Binance data feed, indicators, Groq hybrid
            prediction engine, risk/sizing, simulated ledger, accuracy
            tracker, REST API, and a WebSocket that pushes every event
            (price ticks, decisions, trades, equity, accuracy) instantly.
@@ -45,11 +45,11 @@ never for just the next single candle, per your spec.
    ```
 
    Edit `.env`:
-   - `GEMINI_API_KEY` — required for the Gemini half of the hybrid engine.
+   - `GROQ_API_KEY` — required for the Groq half of the hybrid engine.
      Without it, the bot still runs and trades on technical indicators
-     alone (it degrades gracefully — see `backend/app/gemini_engine.py`).
+     alone (it degrades gracefully — see `backend/app/groq_engine.py`).
    - `ALPHA_VANTAGE_API_KEY` — optional, adds news/sentiment context to
-     Gemini's reasoning. Without it, news sections are just empty.
+     Groq's reasoning. Without it, news sections are just empty.
    - `BINANCE_API_KEY` / `BINANCE_API_SECRET` — **not required for paper
      trading.** Market data is public. These are only read if you
      deliberately arm live mode (see "Going live" below). Leave them
@@ -81,12 +81,12 @@ closed 15m candle.
 1. **Technical layer** (`backend/app/indicators.py`): RSI(14), EMA(9/21),
    MACD, and ATR(14) computed on 15m/1H/4H candles, combined into a
    weighted bias (15m weighted highest, 1H/4H as trend filters).
-2. **Gemini layer** (`backend/app/gemini_engine.py`): given the already-
-   computed technical readings plus recent BTC and macro news, Gemini
+2. **Groq layer** (`backend/app/groq_engine.py`): given the already-
+   computed technical readings plus recent BTC and macro news, Groq
    returns a structured JSON prediction with its own overall bias and
    three horizon predictions (4/8/12 candles ahead), each with a
    confidence score and one-sentence rationale.
-3. **Merge**: the final bias only fires when technicals and Gemini
+3. **Merge**: the final bias only fires when technicals and Groq
    **agree** (confidence gets a small boost); on disagreement the bot
    backs off toward NEUTRAL rather than guessing a direction.
 4. **Risk & sizing** (`backend/app/risk.py`): position size = a fixed
@@ -208,7 +208,7 @@ throwaway data) every piece except the live network calls:
 
 - Indicator math, position sizing, and the full simulated buy → close
   ledger flow (balance, fees, realized PnL) — ran end-to-end correctly.
-- The Gemini-unavailable fallback path (returns technicals-only
+- The Groq-unavailable fallback path (returns technicals-only
   predictions instead of crashing) — verified.
 - Prediction storage and the accuracy-resolution logic — verified.
 - The FastAPI app, all REST endpoints, and the WebSocket snapshot/connect

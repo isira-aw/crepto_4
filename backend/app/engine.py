@@ -1,7 +1,7 @@
 """
 The automation loop that ties everything together:
   price stream (instant) -> broadcast to frontend + check SL/TP
-  candle close (every DECISION_TIMEFRAME_MINUTES) -> indicators -> Gemini
+  candle close (every DECISION_TIMEFRAME_MINUTES) -> indicators -> Groq
     hybrid prediction -> risk-checked decision -> trade -> log predictions
     for later accuracy scoring -> broadcast everything
 
@@ -16,10 +16,11 @@ import datetime as dt
 import logging
 import time
 
-from . import config, ledger, risk, accuracy
+from . import config, ledger, risk, accuracy, groq_engine
+from . import news as news_module
 from .binance_feed import MultiTimeframeStore, stream_trade_price
 from .broadcast import hub
-from .gemini_engine import get_hybrid_prediction, merge_technical_and_gemini
+from .groq_engine import get_hybrid_prediction, merge_technical_and_groq
 from .indicators import analyze_timeframe, combine_timeframes, readings_to_dict
 from .news import get_crypto_news, get_macro_news, articles_to_text
 
@@ -142,10 +143,10 @@ class TradingEngine:
         crypto_text = articles_to_text(crypto_articles)
         macro_text = articles_to_text(macro_articles)
 
-        gemini_result = await get_hybrid_prediction(
+        groq_result = await get_hybrid_prediction(
             self.symbol, readings, tech_bias, tech_score, crypto_text, macro_text,
         )
-        decision = merge_technical_and_gemini(tech_bias, tech_score, gemini_result)
+        decision = merge_technical_and_groq(tech_bias, tech_score, groq_result)
 
         price_now = self.store.last_price or readings[f"{config.DECISION_TIMEFRAME_MINUTES}m"].close
         accuracy.record_predictions(self.symbol, price_now, decision["horizon_predictions"], decision["source"])
@@ -162,10 +163,15 @@ class TradingEngine:
             "decision": decision,
             "trade_event": trade_event,
             "live_trade_event": live_trade_event,
+            "api_status": self._api_status_payload(),
             "ts": dt.datetime.utcnow().isoformat(),
         }
         await hub.broadcast("decision", self.last_decision)
         await self._broadcast_portfolio(price_now)
+
+    @staticmethod
+    def _api_status_payload() -> dict:
+        return {"groq": groq_engine.get_status(), "news": news_module.get_status()}
 
     def _maybe_trade_paper(self, decision: dict, atr: float, price_now: float) -> dict:
         symbol = self.symbol
@@ -190,7 +196,7 @@ class TradingEngine:
         try:
             result = ledger.open_position(
                 symbol, qty, price_now, stop_loss, take_profit, decision["final_confidence"],
-                f"entry: tech={decision['technical_bias']} gemini={decision['gemini_bias']}", mode="paper",
+                f"entry: tech={decision['technical_bias']} groq={decision['groq_bias']}", mode="paper",
             )
             return {"action": "ENTER_LONG", **result, "stop_loss": stop_loss, "take_profit": take_profit}
         except ValueError as exc:
@@ -216,7 +222,7 @@ class TradingEngine:
         notional, stop_loss, take_profit = live_broker.compute_live_position_size(state["usdt_balance"], price_now, atr)
         return await live_broker.open_live_position(
             symbol, notional, stop_loss, take_profit, decision["final_confidence"],
-            f"entry: tech={decision['technical_bias']} gemini={decision['gemini_bias']}",
+            f"entry: tech={decision['technical_bias']} groq={decision['groq_bias']}",
         )
 
     async def _broadcast_portfolio(self, price: float):
@@ -272,4 +278,5 @@ class TradingEngine:
             "live_equity_curve": ledger.equity_curve(200, mode="live") if live_broker is not None else [],
             "accuracy": accuracy.accuracy_stats(),
             "recent_predictions": accuracy.recent_predictions(20),
+            "api_status": self._api_status_payload(),
         }
