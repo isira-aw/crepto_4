@@ -6,7 +6,7 @@ higher-frequency candles (5m by default, vs. the 15m/60m/240m indicator
 timeframes) that learns its own UP/DOWN/NEUTRAL vote from historical
 patterns instead of following a fixed rule.
 
-Champion/challenger auto-retrain, once a day:
+Champion/challenger auto-retrain, every PATTERN_ML_TRAIN_INTERVAL_HOURS (default 4h):
   1. Fetch fresh history, build features + forward-looking labels.
   2. Chronological split: train on the older slice, hold out the newest
      slice as an evaluation set (so it also naturally catches market drift).

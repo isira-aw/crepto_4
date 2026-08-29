@@ -84,8 +84,9 @@ PATTERN_ML_INFERENCE_CANDLES = _int("PATTERN_ML_INFERENCE_CANDLES", 100)  # just
 PATTERN_ML_LABEL_HORIZON_CANDLES = _int("PATTERN_ML_LABEL_HORIZON_CANDLES", 12)  # 12 * 5m = 1h ahead
 PATTERN_ML_NEUTRAL_BAND_PCT = _float("PATTERN_ML_NEUTRAL_BAND_PCT", 0.05)
 PATTERN_ML_TEST_FRACTION = _float("PATTERN_ML_TEST_FRACTION", 0.2)
-# Daily ("end of day") retrain time, UTC.
-PATTERN_ML_TRAIN_HOUR_UTC = _int("PATTERN_ML_TRAIN_HOUR_UTC", 0)
+# Retrain cadence, UTC: runs at :05 past every Nth hour (e.g. 4 -> 00:05,
+# 04:05, 08:05, 12:05, 16:05, 20:05).
+PATTERN_ML_TRAIN_INTERVAL_HOURS = _int("PATTERN_ML_TRAIN_INTERVAL_HOURS", 4)
 PATTERN_ML_TRAIN_MINUTE_UTC = _int("PATTERN_ML_TRAIN_MINUTE_UTC", 5)
 
 # --- Server ------------------------------------------------------------------------

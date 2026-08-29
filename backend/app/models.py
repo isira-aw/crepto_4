@@ -80,7 +80,7 @@ class Prediction(Base):
 
 
 class PatternModelRun(Base):
-    """One row per daily auto-retrain attempt of the pattern-ML (4th signal) model."""
+    """One row per auto-retrain attempt of the pattern-ML (4th signal) model."""
     __tablename__ = "pattern_model_runs"
     id = Column(Integer, primary_key=True)
     trained_at = Column(DateTime, default=dt.datetime.utcnow)

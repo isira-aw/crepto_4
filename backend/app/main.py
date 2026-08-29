@@ -33,9 +33,9 @@ async def startup():
     if config.PATTERN_ML_ENABLED:
         _scheduler.add_job(
             pattern_ml.train_and_maybe_promote, args=[config.SYMBOL],
-            trigger=CronTrigger(hour=config.PATTERN_ML_TRAIN_HOUR_UTC,
+            trigger=CronTrigger(hour=f"*/{config.PATTERN_ML_TRAIN_INTERVAL_HOURS}",
                                  minute=config.PATTERN_ML_TRAIN_MINUTE_UTC),
-            id="pattern_ml_daily_retrain", max_instances=1, coalesce=True,
+            id="pattern_ml_retrain", max_instances=1, coalesce=True,
         )
         _scheduler.start()
         if not os.path.exists(config.PATTERN_BASE_MODEL_PATH):
