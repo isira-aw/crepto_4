@@ -26,7 +26,9 @@ from .news import get_crypto_news, get_macro_news, articles_to_text
 
 log = logging.getLogger("engine")
 
-TF_WEIGHTS = {config.DECISION_TIMEFRAME_MINUTES: 1.0, 60: 0.6, 240: 0.4}
+# 15m weighted up relative to 60m/240m so short-term momentum drives entries
+# more, while the higher timeframes still act as a (softer) trend filter.
+TF_WEIGHTS = {config.DECISION_TIMEFRAME_MINUTES: 1.5, 60: 0.5, 240: 0.3}
 PRICE_BROADCAST_MIN_INTERVAL = 0.5  # seconds, throttle so we don't flood the socket on busy ticks
 EQUITY_SNAPSHOT_INTERVAL = 60  # seconds
 

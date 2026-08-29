@@ -61,7 +61,10 @@ MIN_CONFIDENCE_TO_TRADE = _int("MIN_CONFIDENCE_TO_TRADE", 55)
 
 # --- Loop / cadence --------------------------------------------------------------
 DECISION_TIMEFRAME_MINUTES = _int("DECISION_TIMEFRAME_MINUTES", 15)
-NEWS_REFRESH_SECONDS = _int("NEWS_REFRESH_SECONDS", 1800)
+# Two independent endpoints (crypto + macro) each refresh on this interval, so
+# 7200s (2h) caps combined Alpha Vantage calls at ~24/day (12 each) -- Alpha
+# Vantage's free tier is 25 requests/day total, so this keeps us under quota.
+NEWS_REFRESH_SECONDS = _int("NEWS_REFRESH_SECONDS", 7200)
 
 # Horizons the model predicts, expressed in number of DECISION_TIMEFRAME candles.
 HORIZONS_CANDLES = [4, 8, 12]
