@@ -1,10 +1,10 @@
 """
-Hybrid prediction engine: technical indicators produce the quantitative
-core signal; Groq (LLM) adds a news/context-aware read and its own
-per-horizon call, and the two are merged into one final decision.
+Groq (LLM) layer: adds a news/context-aware read and its own per-horizon
+call. This is one of three signals merged into the final decision (see
+decision.py) alongside technical indicators and the pattern-ML model.
 
-If GROQ_API_KEY is not set, this degrades to technicals-only (Groq fields
-come back NEUTRAL/0 confidence with a note), so the bot still runs.
+If GROQ_API_KEY is not set, this degrades to a technicals-only result
+(fields come back NEUTRAL/0 confidence with a note), so the bot still runs.
 """
 import json
 import logging
@@ -151,42 +151,3 @@ async def get_hybrid_prediction(symbol: str, tech_readings: Dict[str, TFReading]
             # the same interval before trying again either way.
             _last_result["ts"] = now
         return _fallback_result(combined_tech_bias, combined_tech_score, f"Groq error: {exc}")
-
-
-def merge_technical_and_groq(tech_bias: str, tech_score: float, groq_result: dict) -> dict:
-    """
-    Final decision = agreement check between technicals and Groq's
-    overall_bias. When they agree, confidence is boosted; when they
-    disagree, we fall back to NEUTRAL/low confidence (i.e. don't trade)
-    rather than picking a side arbitrarily.
-    """
-    g_bias = groq_result.get("overall_bias", "NEUTRAL")
-    g_conf = int(groq_result.get("overall_confidence", 0))
-    tech_conf = int(min(100, abs(tech_score) * 100))
-
-    if tech_bias == g_bias and tech_bias != "NEUTRAL":
-        final_bias = tech_bias
-        final_conf = int(min(100, 0.5 * tech_conf + 0.5 * g_conf + 10))  # small agreement bonus
-        agreement = True
-    elif tech_bias == "NEUTRAL" or g_bias == "NEUTRAL":
-        final_bias = g_bias if tech_bias == "NEUTRAL" else tech_bias
-        final_conf = int(0.5 * tech_conf + 0.5 * g_conf * 0.7)
-        agreement = False
-    else:
-        final_bias = "NEUTRAL"
-        final_conf = 0
-        agreement = False
-
-    return {
-        "final_bias": final_bias,
-        "final_confidence": final_conf,
-        "technical_bias": tech_bias,
-        "technical_confidence": tech_conf,
-        "groq_bias": g_bias,
-        "groq_confidence": g_conf,
-        "agreement": agreement,
-        "horizon_predictions": groq_result.get("horizon_predictions", []),
-        "major_reasons": groq_result.get("major_reasons", []),
-        "key_risks": groq_result.get("key_risks", []),
-        "source": groq_result.get("source", "unknown"),
-    }

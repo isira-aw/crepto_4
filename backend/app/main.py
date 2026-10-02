@@ -1,10 +1,13 @@
 import asyncio
 import logging
+import os
 
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from apscheduler.triggers.cron import CronTrigger
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
-from . import accuracy, config, ledger
+from . import accuracy, config, ledger, pattern_ml
 from .broadcast import hub
 from .engine import TradingEngine
 from .models import init_db
@@ -19,12 +22,25 @@ app.add_middleware(
 )
 
 engine = TradingEngine()
+_scheduler = AsyncIOScheduler(timezone="UTC")
 
 
 @app.on_event("startup")
 async def startup():
     init_db()
     asyncio.create_task(_run_engine_forever())
+
+    if config.PATTERN_ML_ENABLED:
+        _scheduler.add_job(
+            pattern_ml.train_and_maybe_promote, args=[config.SYMBOL],
+            trigger=CronTrigger(hour=f"*/{config.PATTERN_ML_TRAIN_INTERVAL_HOURS}",
+                                 minute=config.PATTERN_ML_TRAIN_MINUTE_UTC),
+            id="pattern_ml_retrain", max_instances=1, coalesce=True,
+        )
+        _scheduler.start()
+        if not os.path.exists(config.PATTERN_BASE_MODEL_PATH):
+            # Cold start: don't leave pattern-ML idle until the next midnight UTC.
+            asyncio.create_task(pattern_ml.train_and_maybe_promote(config.SYMBOL))
 
 
 async def _run_engine_forever():

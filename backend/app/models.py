@@ -79,6 +79,19 @@ class Prediction(Base):
     correct = Column(Boolean, nullable=True)
 
 
+class PatternModelRun(Base):
+    """One row per auto-retrain attempt of the pattern-ML (4th signal) model."""
+    __tablename__ = "pattern_model_runs"
+    id = Column(Integer, primary_key=True)
+    trained_at = Column(DateTime, default=dt.datetime.utcnow)
+    train_rows = Column(Integer, nullable=False)
+    test_rows = Column(Integer, nullable=False)
+    candidate_accuracy = Column(Float, nullable=False)
+    base_accuracy_before = Column(Float, nullable=True)  # null on the very first (cold-start) run
+    promoted = Column(Boolean, nullable=False)
+    note = Column(String, default="")
+
+
 _engine = create_engine(f"sqlite:///{config.DB_PATH}", connect_args={"check_same_thread": False})
 SessionLocal = sessionmaker(bind=_engine, autoflush=False, autocommit=False)
 

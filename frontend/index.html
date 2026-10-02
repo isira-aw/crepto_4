@@ -193,6 +193,7 @@
       <div class="stat-row"><span class="label">Confidence</span><span id="final-conf">—</span></div>
       <div class="stat-row"><span class="label">Technical</span><span id="tech-bias">—</span></div>
       <div class="stat-row"><span class="label">Groq</span><span id="groq-bias">—</span></div>
+      <div class="stat-row"><span class="label">Pattern ML</span><span id="pattern-bias">—</span></div>
       <div class="stat-row"><span class="label">Source</span><span id="signal-source">—</span></div>
     </div>
 
@@ -214,6 +215,7 @@
       <h2>API Status</h2>
       <div class="stat-row"><span class="label">Groq (LLM)</span><span id="status-groq">—</span></div>
       <div class="stat-row"><span class="label">News (Alpha Vantage)</span><span id="status-news">—</span></div>
+      <div class="stat-row"><span class="label">Pattern ML (4th signal)</span><span id="status-pattern">—</span></div>
       <div class="sub" id="status-detail" style="margin-top:6px;"></div>
     </div>
 
@@ -393,6 +395,7 @@ function renderDecision(d) {
   $('final-conf').textContent = decision.final_confidence !== undefined ? `${decision.final_confidence}%` : '—';
   $('tech-bias').innerHTML = decision.technical_bias ? badge(`${decision.technical_bias} (${decision.technical_confidence}%)`, decision.technical_bias) : '—';
   $('groq-bias').innerHTML = decision.groq_bias ? badge(`${decision.groq_bias} (${decision.groq_confidence}%)`, decision.groq_bias) : '—';
+  $('pattern-bias').innerHTML = decision.pattern_bias ? badge(`${decision.pattern_bias} (${decision.pattern_confidence}%)`, decision.pattern_bias) : '—';
   $('signal-source').textContent = decision.source || '—';
 
   const horizons = decision.horizon_predictions || [];
@@ -433,9 +436,15 @@ function renderApiStatus(status) {
   if (!status) return;
   $('status-groq').innerHTML = statusBadge(status.groq);
   $('status-news').innerHTML = statusBadge(status.news);
+  const pattern = status.pattern_ml;
+  $('status-pattern').innerHTML = pattern ? statusBadge({ online: pattern.available }) : '—';
   const details = [];
   if (status.groq && status.groq.detail) details.push(`Groq: ${status.groq.detail}`);
   if (status.news && status.news.detail) details.push(`News: ${status.news.detail}`);
+  if (pattern && pattern.detail) {
+    const acc = pattern.last_candidate_accuracy != null ? ` (last candidate acc ${(pattern.last_candidate_accuracy * 100).toFixed(1)}%)` : '';
+    details.push(`Pattern ML: ${pattern.detail}${acc}`);
+  }
   $('status-detail').textContent = details.join(' · ');
 }
 

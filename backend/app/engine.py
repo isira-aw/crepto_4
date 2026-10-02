@@ -2,8 +2,8 @@
 The automation loop that ties everything together:
   price stream (instant) -> broadcast to frontend + check SL/TP
   candle close (every DECISION_TIMEFRAME_MINUTES) -> indicators -> Groq
-    hybrid prediction -> risk-checked decision -> trade -> log predictions
-    for later accuracy scoring -> broadcast everything
+    hybrid prediction -> pattern-ML vote -> risk-checked decision -> trade
+    -> log predictions for later accuracy scoring -> broadcast everything
 
 The PAPER ledger always runs (it's how you evaluate the model before
 trusting it with anything real). If and only if config.LIVE_TRADING_ENABLED
@@ -16,17 +16,20 @@ import datetime as dt
 import logging
 import time
 
-from . import config, ledger, risk, accuracy, groq_engine
+from . import config, ledger, risk, accuracy, groq_engine, pattern_ml
 from . import news as news_module
 from .binance_feed import MultiTimeframeStore, stream_trade_price
 from .broadcast import hub
-from .groq_engine import get_hybrid_prediction, merge_technical_and_groq
+from .decision import merge_signals
+from .groq_engine import get_hybrid_prediction
 from .indicators import analyze_timeframe, combine_timeframes, readings_to_dict
 from .news import get_crypto_news, get_macro_news, articles_to_text
 
 log = logging.getLogger("engine")
 
-TF_WEIGHTS = {config.DECISION_TIMEFRAME_MINUTES: 1.0, 60: 0.6, 240: 0.4}
+# 15m weighted up relative to 60m/240m so short-term momentum drives entries
+# more, while the higher timeframes still act as a (softer) trend filter.
+TF_WEIGHTS = {config.DECISION_TIMEFRAME_MINUTES: 1.5, 60: 0.5, 240: 0.3}
 PRICE_BROADCAST_MIN_INTERVAL = 0.5  # seconds, throttle so we don't flood the socket on busy ticks
 EQUITY_SNAPSHOT_INTERVAL = 60  # seconds
 
@@ -146,10 +149,20 @@ class TradingEngine:
         groq_result = await get_hybrid_prediction(
             self.symbol, readings, tech_bias, tech_score, crypto_text, macro_text,
         )
-        decision = merge_technical_and_groq(tech_bias, tech_score, groq_result)
+        pattern_vote = await pattern_ml.get_live_vote(self.symbol)
+        decision = merge_signals(tech_bias, tech_score, groq_result,
+                                  pattern_vote["bias"], pattern_vote["confidence"])
 
         price_now = self.store.last_price or readings[f"{config.DECISION_TIMEFRAME_MINUTES}m"].close
         accuracy.record_predictions(self.symbol, price_now, decision["horizon_predictions"], decision["source"])
+        # Pattern-ML predicts a single ~1h-ahead horizon; log it under its own
+        # source so its own accuracy shows up alongside groq/technical-fallback.
+        accuracy.record_predictions(self.symbol, price_now, [{
+            "candles_ahead": config.HORIZONS_CANDLES[0],
+            "bias": pattern_vote["bias"], "confidence": pattern_vote["confidence"],
+            "rationale": f"Pattern-ML ({config.PATTERN_ML_CANDLE_INTERVAL_MINUTES}m auto-retrained model): "
+                         f"{pattern_vote.get('detail', '')}",
+        }], "pattern_ml")
 
         atr = readings[f"{config.DECISION_TIMEFRAME_MINUTES}m"].atr
         trade_event = self._maybe_trade_paper(decision, atr, price_now)
@@ -171,7 +184,11 @@ class TradingEngine:
 
     @staticmethod
     def _api_status_payload() -> dict:
-        return {"groq": groq_engine.get_status(), "news": news_module.get_status()}
+        return {
+            "groq": groq_engine.get_status(),
+            "news": news_module.get_status(),
+            "pattern_ml": pattern_ml.get_status(),
+        }
 
     def _maybe_trade_paper(self, decision: dict, atr: float, price_now: float) -> dict:
         symbol = self.symbol
